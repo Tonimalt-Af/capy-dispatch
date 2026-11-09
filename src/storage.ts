@@ -5,12 +5,13 @@ import { SITES, NODE_COUNT, PREFET_SITE, RETIRED_SITES, DEPOT, MAP_V } from './m
 import { DAYS, SLOTS } from './rules';
 import type { Game, Ticket, DayState, DayResult } from './game';
 import { cleanPlayer, type Player } from './player';
+import { agenceDefaults, RIVALS, type Agence } from './tender';
 
 export const KEY = 'capy-dispatch-v1';
 export const BACKUP_KEY = 'capy-dispatch-v1.bak';
 export const CORRUPT_KEY = 'capy-dispatch-v1.corrupt';
 export interface Settings { sfx: boolean; music: boolean; speed: 1 | 2; /** « Réduire les animations » */ calm?: boolean; /** « Mode expert » : exact numbers */ expert?: boolean; /** vibrations / iOS haptic ticks (default on) */ haptics?: boolean }
-export interface Save { settings: Settings; game: Game | null; best: { stars: number; yield: number; runs: number }; seenTuto: boolean; player: Player | null }
+export interface Save { settings: Settings; game: Game | null; best: { stars: number; yield: number; runs: number }; seenTuto: boolean; player: Player | null; /** the agency between fortnights (appel d'offres; absent in older saves) */ agence?: Agence }
 /** `player: null` = no character yet: the creation screen is shown (first launch, and once for saves made before v0.2). */
 export const defaults = (): Save => ({ player: null, settings: { sfx: true, music: true, speed: 1 }, game: null, best: { stars: 0, yield: 0, runs: 0 }, seenTuto: false });
 
@@ -79,9 +80,13 @@ export function game(x: unknown): Game | null {
   if (g.gen !== undefined && typeof g.gen !== 'boolean') delete g.gen;
   if (g.season !== undefined && !(['automne', 'hiver', 'printemps'] as unknown[]).includes(g.season)) delete g.season; // absent = summer (saves made before the seasons)
   if (g.specs !== undefined && !(isObj(g.specs) && Object.entries(g.specs).every(([k, v]) => /^[3-9]$/.test(k) && spec(v)))) delete g.specs; // a broken generated day is generated again
+  if (g.mtf !== undefined && g.mtf !== true) delete g.mtf;
+  if (g.ao !== undefined && !(['annonce', 'ouvert', 'perdu', 'gagne'] as unknown[]).includes(g.ao)) delete g.ao;
   if (g.moments !== undefined && !(Array.isArray(g.moments) && g.moments.every((s) => s === null || str(s, 400)))) delete g.moments;
   // the map changed (v1 intra-muros → v2 with the quartiers outside): graph node numbers moved, site indices did not;
   // each capy is put back at the site of its current ticket (or of the trip under way), else at the depot
+  // map v3 (Montfavet) appended its nodes after the v2 ones: v2 node numbers are unchanged, a v2 save only gets its new version number
+  if ((g.map ?? 1) === 2 && MAP_V >= 3) g.map = MAP_V;
   if ((g.map ?? 1) !== MAP_V) { const T = g.tickets as Record<string, Ticket | undefined>; const at = (id: unknown) => (typeof id === 'string' && T[id] && int(T[id]!.site, 0, SITES.length - 1) ? SITES[T[id]!.site].node : null);
     if (isObj(g.today) && isObj(g.today.capys)) for (const r of Object.values(g.today.capys as unknown as Record<string, Record<string, unknown>>)) if (isObj(r)) r.pos = at(r.job) ?? at(r.target) ?? DEPOT;
     g.map = MAP_V; }
@@ -90,12 +95,22 @@ export function game(x: unknown): Game | null {
   for (const t of Object.values(g.tickets)) { if (t.prefet) t.site = PREFET_SITE; else if (RETIRED_SITES.has(t.site)) t.site = liveSite(t.site); t.num = SITES[t.site].num; }
   return g;
 }
+/** The agency save: anything malformed falls back to « nothing happened yet » (the tender reopens on its own). */
+export function agence(x: unknown): Agence {
+  const a = agenceDefaults(); if (!isObj(x)) return a;
+  if (['calme', 'ouvert', 'gagne', 'perdu'].includes(x.ao as string) && int(x.at, 0, 1e6)) { a.ao = x.ao as Agence['ao']; a.at = x.at as number; }
+  if ((RIVALS as unknown[]).includes(x.rival)) a.rival = x.rival as Agence['rival']; else if (a.ao === 'ouvert') a.rival = 'equi';
+  if (int(x.last, 0, 30)) a.last = x.last as number; if (int(x.tries, 0, 1e6)) a.tries = x.tries as number;
+  if (typeof x.bestY === 'number' && x.bestY > 0 && x.bestY < 1) a.bestY = x.bestY;
+  return a;
+}
 export function sanitize(x: unknown): Save {
   const s = defaults(); if (!isObj(x)) return s;
   if (isObj(x.settings)) { const i = x.settings; s.settings = { sfx: typeof i.sfx === 'boolean' ? i.sfx : true, music: typeof i.music === 'boolean' ? i.music : true, speed: i.speed === 2 ? 2 : 1 }; if (i.calm === true) s.settings.calm = true; if (i.expert === true) s.settings.expert = true; if (i.haptics === false) s.settings.haptics = false; }
   if (isObj(x.best)) { s.best = { stars: int(x.best.stars, 0, DAYS * 3) ? (x.best.stars as number) : 0, yield: num(x.best.yield, 0, 1) ? (x.best.yield as number) : 0, runs: int(x.best.runs, 0, 1e6) ? (x.best.runs as number) : 0 }; }
   s.seenTuto = x.seenTuto === true;
   s.player = cleanPlayer(x.player);
+  s.agence = agence(x.agence);
   s.game = game(structuredClone(x.game));
   return s;
 }

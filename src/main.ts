@@ -15,6 +15,7 @@ import { facade, wrongText, foundText, miniScore, meterSvg, spotLabel } from './
 import { Sound } from './audio';
 import { haptic, installPress, setHaptics } from './feel';
 import * as H from './hindsight';
+import * as T from './tender';
 import './gen'; // days 4 to 10 of a new campaign are generated (and proven 3 ★) at their briefing
 
 // ---------------------------------------------------------------- boot guard
@@ -57,7 +58,7 @@ const today = () => g!.today!;
 const dayName = (d: number) => g?.daily ? `Tournée du ${D.dateLabel(g.daily)}` : `${WEEKDAYS[d % 5]} · Jour ${d + 1}/${DAYS}`;
 const addr = (t: Ticket) => { const q = quarterOf(t.site); return `${t.num} ${SITES[t.site].street}${q ? ` (${QUARTERS[q].t})` : ''}`; };
 /** Extra-muros tickets: the quartier, with the road time from the walls. */
-const qChip = (t: Ticket) => { const q = quarterOf(t.site); if (!q) return ''; const h = qTravel(0, q); return `<span class="chip qx" title="Hors les murs : ${h} h de route depuis l’intra-muros, 0 h entre deux adresses du quartier">${icon('van', 'ic xs')}${esc(QUARTERS[q].t)} · ${h} h</span>`; };
+const qChip = (t: Ticket) => { const q = quarterOf(t.site); if (!q) return ''; if (q === G.MQ) return `<span class="chip qx mtf" title="Montfavet : 1 h de rocade depuis le dépôt, 2 h depuis l’intra-muros ou un autre quartier, 0 h entre deux adresses de Montfavet">${icon('van', 'ic xs')}Montfavet · 2 h</span>`; const h = qTravel(0, q); return `<span class="chip qx" title="Hors les murs : ${h} h de route depuis l’intra-muros, 0 h entre deux adresses du quartier">${icon('van', 'ic xs')}${esc(QUARTERS[q].t)} · ${h} h</span>`; };
 // ---- player: name (always rendered with textContent), grammatical agreement, avatar
 if (S.player) { setSex(S.player.sex); setPlayerLook(S.player.look); }
 const NM = '<span class="pname"></span>';
@@ -127,6 +128,7 @@ function home() {
         ${cont ? `<button class="btn primary big cta" id="h-cont">${glyph('play')}<span>Continuer <small>${dayName(g!.day)}</small></span></button>` : `<button class="btn primary big cta" id="h-new">${glyph('play')}<span>Jouer</span></button>`}
         <div class="row2"><button class="btn small h-daily" id="h-daily">${icon('sun', 'ic s')}<span>Tournée du jour${dst.res[D.dateKey()] ? ` · ${dst.res[D.dateKey()].stars} ★` : ''}</span></button>${cont ? `<button class="btn small" id="h-new">Nouvelle quinzaine</button>` : ''}<button class="btn small" id="h-nb">${icon('heart', 'ic s')}<span>Carnet ${bookView(book, g).filter((x) => x.got).length}/${bookView(book, g).length}</span></button><button class="btn small h-ico" id="h-set" aria-label="Réglages" title="Réglages">${glyph('gear')}</button><button class="btn small" id="h-cred">Crédits</button></div>
       </div>
+      ${AG().ao === 'ouvert' ? `<button class="ao-ban" id="h-ao">${icon('mail', 'ic s')}<span><b>Appel d’offres : Montfavet</b><br>La commission attend ton dossier.</span></button>` : AG().ao === 'gagne' ? `<p class="best">Montfavet est à l’agence depuis la quinzaine ${AG().at}.</p>` : ''}
       ${S.best.runs ? `<p class="best">Meilleure quinzaine : ${S.best.stars} ★ sur ${DAYS * 3} · rendement ${pct(S.best.yield)}</p>` : ''}
     </div>
     ${S.player ? `<button class="h-me" id="h-me" aria-label="Modifier mon personnage"><span class="av">${me()}</span><span class="h-me-t"><b>${NM}</b><small>Agence d'Avignon</small></span>${glyph('edit')}</button>` : ''}
@@ -135,7 +137,7 @@ function home() {
   $('#h-cont')?.addEventListener('click', () => enterGame());
   $('#h-new').addEventListener('click', () => { if (cont) confirmBox('Nouvelle quinzaine ?', 'La quinzaine en cours sera perdue.', 'Recommencer', newRun); else newRun(); });
   $('#h-set').addEventListener('click', settings); $('#h-cred').addEventListener('click', credits); $('#h-nb').addEventListener('click', () => notebook()); $('#h-daily').addEventListener('click', () => dailyScreen());
-  $('#h-me')?.addEventListener('click', () => creator(home, false));
+  $('#h-me')?.addEventListener('click', () => creator(home, false)); $('#h-ao')?.addEventListener('click', () => tender());
 }
 // ---------------------------------------------------------------- character creation (first launch, then from the settings)
 function creator(after: () => void, first: boolean) {
@@ -184,7 +186,10 @@ function newRun() { if (!S.player) { creator(newRun, true); return; }
     <div class="btns"><button class="btn" id="sea-no">Annuler</button></div>`, 'small');
   document.querySelectorAll<HTMLElement>('.seasons [data-s]').forEach((b) => b.addEventListener('click', () => { closeOv(); startRun(b.dataset.s as Season); }));
   $('#sea-no').onclick = closeOv; }
-function startRun(season: Season) { forgetMorning(); g = G.newGame(1 + Math.floor(Math.random() * 1e6), season); if (!S.best.runs && !S.seenTuto) g.seed = 2026; g.gen = true; G.startDay(g); save(); enterGame(); }
+function startRun(season: Season) { forgetMorning(); g = G.newGame(1 + Math.floor(Math.random() * 1e6), season); if (!S.best.runs && !S.seenTuto) g.seed = 2026; g.gen = true; const a = AG(); if (a.ao === 'gagne') g.mtf = true; const arc = T.arcOf(a, S.best.runs); if (arc) g.ao = arc; G.startDay(g); save(); enterGame(); }
+/** The agency between fortnights (tender state). */
+const AG = () => (S.agence ??= T.agenceDefaults());
+const zoneNow = (): import('./mapview').Zone => (g?.daily ? 'none' : g?.mtf ? 'ours' : AG().ao !== 'calme' || g?.ao ? 'rival' : 'none');
 function confirmBox(title: string, text: string, ok: string, fn: () => void) {
   openOv(`<h2>${title}</h2><p>${text}</p><div class="btns"><button class="btn" id="c-no">Annuler</button><button class="btn danger" id="c-yes">${ok}</button></div>`, 'small');
   $('#c-no').onclick = closeOv; $('#c-yes').onclick = () => { closeOv(); fn(); };
@@ -298,7 +303,7 @@ function fitBlocks() { document.querySelectorAll<HTMLElement>('#game .blk').forE
   if (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1) { el.classList.add('cut'); el.title = el.getAttribute('aria-label') ?? ''; } }); }
 addEventListener('resize', () => { if (g?.today) fitBlocks(); });
 function topbar() {
-  const d = today(); const card = DAY_CARDS[G.specOf(g!, d.day).card]; const y = G.yieldLive(g!); mv?.setDress(G.specOf(g!, d.day).card); mv?.setSeason(g!.season);
+  const d = today(); const card = DAY_CARDS[G.specOf(g!, d.day).card]; const y = G.yieldLive(g!); mv?.setDress(G.specOf(g!, d.day).card); mv?.setSeason(g!.season); mv?.setZone(zoneNow());
   const cur = { y: Math.round(y * 1000), m3: Math.round(d.m3), sat: Math.round(g!.sat), day: d.day }; const bump = { y: '', m3: '', sat: '' };
   if (lastKpi && lastKpi.day === cur.day) { if (cur.y !== lastKpi.y) bump.y = cur.y > lastKpi.y ? ' up' : ' down'; if (cur.m3 > lastKpi.m3) bump.m3 = ' down'; if (cur.sat !== lastKpi.sat) bump.sat = cur.sat > lastKpi.sat ? ' up' : ' down'; } lastKpi = cur; const lo = 0.65, hi = 0.9; const f = (v: number) => Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 100;
   const n = G.specOf(g!, d.day).objs.length; const met = d.met ? d.met.filter(Boolean).length : 0;
@@ -924,12 +929,50 @@ function replayDay(again = false) {
   later(() => { if (perfect) { fxAt(p, 'stamp', 'Journée parfaite !', 1800); party(p); snd.play('star'); } else if (chips.children.length) snd.play('card'); }, T + 100);
   later(finish, T + (perfect ? 1900 : ms.length ? 2600 : 1200));
 }
+// ---------------------------------------------------------------- the tender (appel d'offres de Montfavet)
+const glossBtn = (k: string) => `<button class="glb" data-gl="${esc(k)}" aria-expanded="false">${esc(k)}</button>`;
+function bindGloss(root: ParentNode) { root.querySelectorAll<HTMLButtonElement>('.glb').forEach((b) => b.addEventListener('click', () => { const box = $('#ao-gl'); const k = b.dataset.gl!; const open = box.dataset.k !== k;
+  box.dataset.k = open ? k : ''; box.hidden = !open; box.innerHTML = open ? `${glyph('info')}<span>${esc(GLOSSARY[k] ?? '')}</span>` : ''; root.querySelectorAll('.glb').forEach((x) => x.setAttribute('aria-expanded', String(x === b && open))); snd.play('click'); })); }
+const margeDots = (left: number) => `<span class="marge" aria-label="Marge : ${left} sur ${T.MARGE}">Marge ${Array.from({ length: T.MARGE }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('')}</span>`;
+function tender(step = 0, picks: Partial<T.Picks> = {}) {
+  const a = AG(); if (a.ao !== 'ouvert') { home(); return; } const rival = a.rival ?? 'equi'; const bestY = Math.max(a.bestY ?? 0, S.best.yield);
+  if (step === 0) {
+    openOv(`<div class="ao"><p class="kicker">Appel d’offres · ${glossBtn('DSP')} eau potable</p><h2>Montfavet</h2>
+      <div class="ao-duo"><span class="ao-chef">${who('chef', 'chef')}</span><div class="bubble">${say('La commune remet Montfavet en concurrence, {nom}. En face : la Générale des Flots, là depuis douze ans. Trois manches devant la commission, la meilleure des trois gagne.')}</div></div>
+      <p class="ao-rum">${icon('warn', 'ic s')}<span><b>Rumeur :</b> ${esc(nb(T.RIVAL[rival].rumour))}</span></p>
+      <p class="muted">Le ${glossBtn('DCE')} est sur la table. Tu as ${T.MARGE} points de marge à répartir sur les trois manches. La ${glossBtn('Commission')} note chaque manche.</p>
+      <p class="gloss" id="ao-gl" hidden></p>
+      <div class="btns"><button class="btn" id="ao-later">Plus tard</button><button class="btn primary" id="ao-go">${glyph('play')}<span>Préparer l’offre</span></button></div></div>`, 'wide ao-card');
+    bindGloss($('#card')); $('#ao-later').onclick = () => { closeOv(); if (view() === 'home') home(); }; $('#ao-go').onclick = () => { snd.play('click'); tender(1, picks); }; return; }
+  if (step <= 3) {
+    const R = T.ROUNDS[step - 1]; const left = T.margeLeft({ ...picks, [R.id]: undefined });
+    const opts = R.options.map((o) => { const no = o.cost > left; const cred = R.id !== 'rdt' || T.credible(o.id, bestY);
+      return `<button class="btn ao-opt${no ? ' no' : ''}" data-o="${o.id}" ${no ? 'disabled' : ''}><b>${esc(o.label)}</b><small>${esc(nb(o.line))}</small>${cred ? `<em class="cost">${o.cost ? `−${o.cost} marge` : 'gratuit'}</em>` : `<em class="cost bad">jamais atteint</em>`}</button>`; }).join('');
+    openOv(`<div class="ao"><p class="kicker">Appel d’offres · Montfavet</p><h2>${esc(R.title)}</h2>${margeDots(left)}${R.id === 'rdt' ? `<p class="muted">Ta meilleure quinzaine : <b>${pct(bestY)}</b> de rendement. La commission vérifie.</p>` : ''}
+      <p>${esc(nb(R.ask))} ${glossBtn(R.jargon)}</p><p class="gloss" id="ao-gl" hidden></p>
+      <div class="ao-opts">${opts}</div><div class="btns"><button class="btn" id="ao-back">Retour</button></div></div>`, 'wide ao-card');
+    bindGloss($('#card'));
+    $('#ao-back').onclick = () => { const p = { ...picks }; if (step > 1) delete p[T.ROUNDS[step - 2].id]; tender(step - 1, p); };
+    document.querySelectorAll<HTMLButtonElement>('.ao-opt').forEach((b) => b.addEventListener('click', () => { snd.play('place'); tender(step + 1, { ...picks, [R.id]: b.dataset.o }); }));
+    return; }
+  // the commission: one round at a time
+  const v = T.judge(picks as T.Picks, rival, bestY, a.last ?? 0); T.settle(a, v, S.best.runs); save();
+  const row = (i: number) => { const R = T.ROUNDS[i], r = v.rounds[i]; const mine = R.options.find((o) => o.id === picks[R.id])!;
+    return `<li class="ao-r ${r.won > 0 ? 'win' : r.won < 0 ? 'lose' : 'tie'}" data-i="${i}" hidden><span class="ao-rt">${esc(R.title.replace(/^Manche \d · /, ''))}</span><span class="ao-sc"><b>${esc(mine.label)}</b> ${'★'.repeat(r.me) || '0'} <i>contre</i> ${'★'.repeat(r.them)}</span><span class="ao-w">${r.won > 0 ? 'Gagnée' : r.won < 0 ? 'Perdue' : 'Égalité'}</span>${r.note ? `<small>${esc(nb(r.note))}</small>` : ''}</li>`; };
+  openOv(`<div class="ao"><p class="kicker">La commission ouvre les plis</p><h2>Montfavet : le verdict</h2><p class="muted">La Générale des Flots jouait <b>${T.RIVAL[rival].name}</b>.</p>
+    <ul class="ao-rs">${[0, 1, 2].map(row).join('')}</ul><div class="ao-v" hidden><p class="ao-big ${v.win ? 'win' : 'lose'}">${v.win ? 'Montfavet est à vous !' : 'Montfavet reste à la Générale des Flots.'}</p><p>${esc(nb(v.why))}</p>
+    <p class="muted">${v.win ? 'Dès la prochaine quinzaine, ses adresses arrivent sur ta carte : une heure de rocade depuis le dépôt, deux heures depuis l’intra-muros. Pense à y envoyer un capy dès le matin.' : `La commune rouvrira la DSP dans ${T.AO_RETRY} quinzaines. Une meilleure quinzaine (rendement, étoiles) pèsera dans le dossier.`}</p></div>
+    <div class="btns"><button class="btn primary" id="ao-ok" hidden>${glyph('home')}<span>Retour</span></button></div></div>`, 'wide ao-card');
+  const show = (i: number) => { if (i < 3) { const li = document.querySelector<HTMLElement>(`.ao-r[data-i="${i}"]`); if (li) { li.hidden = false; snd.play(v.rounds[i].won > 0 ? 'star' : 'card'); } window.setTimeout(() => show(i + 1), S.settings.calm ? 0 : 700); return; }
+    const vv = document.querySelector<HTMLElement>('.ao-v'); if (vv) vv.hidden = false; const ok = document.querySelector<HTMLElement>('#ao-ok'); if (ok) ok.hidden = false; snd.play(v.win ? 'win' : 'lose'); if (v.win) party($('#card')); };
+  show(0); $('#ao-ok').onclick = () => { closeOv(); home(); };
+}
 function bilan() {
   const tot = G.totalStars(g!); const y = g!.history.length ? g!.history[g!.history.length - 1].yield : G.yieldNow(g!); const inc = g!.history.reduce((s, h) => s + h.incidents, 0);
   const tier = say(tot >= 25 ? '{nom}, {ordonnanceur|ordonnanceuse} de l’année ! Le directeur régional veut te cloner.' : tot >= 18 ? 'Très belle quinzaine, {nom}. L’équipe est fière de toi (et un peu fatiguée).' : tot >= 10 ? 'Une quinzaine honnête, {nom}. On fera mieux après un bon café.' : 'Quinzaine difficile, {nom}… Mais personne n’a dit que l’eau, c’était simple. {Prêt|Prête} pour la revanche ?');
   if (!g!.history.length) { home(); return; }
   if (!S.best.runs || tot > S.best.stars || (tot === S.best.stars && y > S.best.yield)) { S.best.stars = Math.max(S.best.stars, tot); S.best.yield = Math.max(S.best.yield, y); }
-  if (!(g as Game & { counted?: boolean }).counted) { S.best.runs++; (g as Game & { counted?: boolean }).counted = true; }
+  if (!(g as Game & { counted?: boolean }).counted) { S.best.runs++; (g as Game & { counted?: boolean }).counted = true; T.afterBilan(AG(), S.best.runs, tot, Math.random, y); }
   save(); snd.play('legend');
   const fixed = Object.values(g!.tickets).filter((t) => !g!.pile.includes(t.id) && (JOBS[t.job].leak || JOBS[t.job].fix)).length;
   const moments = (g!.moments ?? []).filter((m) => m && !/^Une journée calme/.test(m)); const fun = moments.length ? moments[(g!.seed + moments.length) % moments.length] : '';
@@ -942,8 +985,9 @@ function bilan() {
       <li>${icon('heart', 'ic s')}<span>Abonnés : <b>${Math.round(g!.sat)}</b> sur 100</span></li>
       ${inc ? `<li class="red">${icon('warn', 'ic s')}<span>${inc} chantier${inc > 1 ? 's' : ''} sans appel au gaz : à ne jamais refaire</span></li>` : ''}</ul>
     ${fun ? `<p class="c-quote">« ${esc(nb(fun))} »</p>` : ''}
+    ${AG().ao === 'ouvert' ? `<button class="ao-ban" id="bi-ao">${icon('mail', 'ic s')}<span><b>Appel d’offres : Montfavet</b><br>La commission attend ton dossier contre la Générale des Flots.</span></button>` : ''}
     <div class="btns"><button class="btn" id="bi-home">${glyph('home')}<span>Accueil</span></button><button class="btn primary" id="bi-new">${glyph('play')}<span>Nouvelle quinzaine</span></button></div></div></div>`, 'wide');
-  $('#bi-home').onclick = home; $('#bi-new').onclick = newRun;
+  $('#bi-home').onclick = home; $('#bi-new').onclick = newRun; $('#bi-ao')?.addEventListener('click', () => tender());
   $('#bi-carnet').onclick = () => { const nbk = $('#bi-nb'); const open = !!nbk.hidden; nbk.hidden = !open; $('#card').classList.toggle('nb', open); $('#bi-carnet').setAttribute('aria-expanded', String(open)); snd.play(open ? 'unlock' : 'click'); };
 }
 
@@ -982,7 +1026,7 @@ addEventListener('resize', () => { if (view() === 'game' && g?.today) render(); 
   /** Test hook: where this ticket's meter hides, so the e2e can tap a wrong spot on purpose. */
   facadeOf: (id: string) => { const t = g!.tickets[id]; const f = facade(t.num * 131 + t.site); return { meter: f.meter, hint: f.hint }; },
   defaults, speed: (s: 1 | 2) => { speed = s; },
-  ui: { creator: () => creator(home, false), briefing, closeScreen, replayDay, hindsight: () => hs, bilan, detail, showPending, showWarnings, menu, settings, objectives, enterGame, home, stop, blockMenu: (id: string) => { const el = document.querySelector<HTMLElement>(`.blk[data-b="${id}"]`); if (el) blockMenu(id, el); } } };
+  ui: { tender: (step?: number) => tender(step), creator: () => creator(home, false), briefing, closeScreen, replayDay, hindsight: () => hs, bilan, detail, showPending, showWarnings, menu, settings, objectives, enterGame, home, stop, blockMenu: (id: string) => { const el = document.querySelector<HTMLElement>(`.blk[data-b="${id}"]`); if (el) blockMenu(id, el); } } };
 
 if (!S.player) creator(home, true); else { home(); if (g && !g.over && g.today && location.hash === '#jouer') enterGame(); }
 booted = true;

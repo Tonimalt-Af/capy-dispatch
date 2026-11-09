@@ -2,6 +2,7 @@
 // Pure TypeScript (no DOM): everything here is covered by the Vitest suite.
 import { JOBS, TEAM, CAPY, slotsFor, ignoresRisk, RISK_CARDS, EVENTS, DAYS_SPEC, seasonDays, type Season, ABONNES, objText, type JobId, type Risk, type CapyId, type Card, type Effect, type Obj, type DaySpec, PREFET, VIPS, vipOutcome, type VipId } from './content';
 import { SITES, PREFET_SITE, dist, DEPOT, labelXY, quarterOf, quarterOfNode, qTravel, GROUPS_BY_Q, MAP_V, QUARTERS } from './map';
+import { AO_NEWS } from './tender';
 import { SLOTS, TRAVEL_M, FESTIVAL_TRAVEL_M, URGENT_TARGET, NIGHT_SLOTS, SECTOR_M3, START_YIELD, SAFETY_RULE, DAYS, slotLabel, DAY_END, type SafetyRule } from './rules';
 
 export const rng = (seed: number) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -32,7 +33,8 @@ export interface DayState {
   /** end-of-day replay: trips [capy, start slot, slots, ticket] and card answers [card id, choice] */ trips?: [CapyId, number, number, string][]; picks?: [string, number][];
 }
 export interface DayResult { day: number; stars: number; met: boolean[]; m3: number; yield: number; done: number; incidents: number; sat: number; rdvKept: number; rdvTotal: number }
-export interface Game { v: 1; /** season of the fortnight (absent in older saves = summer, the Festival fortnight) */ season?: Season; /** « Tournée du jour »: the date (YYYY-MM-DD) */ daily?: string; /** generated campaign: days 4 to 10 come from gen.ts */ gen?: boolean; /** generated day specs, by day index */ specs?: Record<number, DaySpec>; /** map layout version (graph node numbers) */ map?: number; seed: number; day: number; tickets: Record<string, Ticket>; pile: string[]; sat: number; bg: number; history: DayResult[]; today: DayState | null; stickers: string[]; next: number; over: boolean; /** overnight news shown at the next briefing */ news: string[]; /** one line per finished day (the « pot du vendredi » picks a funny one) */ moments?: string[] }
+export interface Game { v: 1; /** season of the fortnight (absent in older saves = summer, the Festival fortnight) */ season?: Season; /** « Tournée du jour »: the date (YYYY-MM-DD) */ daily?: string; /** generated campaign: days 4 to 10 come from gen.ts */ gen?: boolean; /** generated day specs, by day index */ specs?: Record<number, DaySpec>; /** map layout version (graph node numbers) */ map?: number; seed: number; day: number; tickets: Record<string, Ticket>; pile: string[]; sat: number; bg: number; history: DayResult[]; today: DayState | null; stickers: string[]; next: number; over: boolean; /** overnight news shown at the next briefing */ news: string[]; /** one line per finished day (the « pot du vendredi » picks a funny one) */ moments?: string[];
+  /** Montfavet won (appel d'offres): its tickets come every day from day 2 */ mtf?: boolean; /** the tender arc, for the briefing news */ ao?: 'annonce' | 'ouvert' | 'perdu' | 'gagne' }
 
 export const BG0 = Math.round(SECTOR_M3 * (1 / START_YIELD - 1)); // background losses giving the real starting yield
 /** The day's spec: generated (days 4 to 10 of a generated campaign, saved in the game) or scripted. */
@@ -86,8 +88,9 @@ export function startDay(g: Game) {
   const spec = specOf(g, g.day); const r = rng(g.seed * 1000 + g.day * 977 + 13);
   // two centres a day: one inside the walls, and from day 2 one in a quartier outside (about a third of the tickets go there)
   const anyIn = (q: number) => { const gs = GROUPS_BY_Q[q]; const grp = gs[Math.floor(r() * gs.length)]; return grp[Math.floor(r() * grp.length)]; };
-  const outQ = GROUPS_BY_Q.map((gs, q) => (q && gs.length ? q : -1)).filter((q) => q > 0);
+  const outQ = GROUPS_BY_Q.map((gs, q) => (q && q !== MQ && gs.length ? q : -1)).filter((q) => q > 0); // Montfavet only once won (below)
   const centers = [anyIn(0), g.day >= 1 && outQ.length ? anyIn(outQ[Math.floor(r() * outQ.length)]) : anyIn(0)];
+  const arc = g.ao && AO_NEWS[g.ao][g.day]; if (arc) g.news.unshift(arc);
   let rdvLeft = spec.rdv; let w = Math.floor(r() * RDV_WINDOWS.length);
   // 5-minute sessions: the morning tray is capped (carried tickets + new ones ≈ MORNING_CAP); the central keeps the non-urgent extras
   const carried = g.pile.filter((id) => avail(g, id)).length; let room = Math.max(0, MORNING_CAP - carried); let kept = 0;
@@ -97,12 +100,16 @@ export function startDay(g: Game) {
   const order = spec.jobs.map((j, i) => i).sort((a, b) => rank(spec.jobs[a]) - rank(spec.jobs[b]) || a - b); const keep = new Set<number>();
   for (const i of order) { if (rank(spec.jobs[i]) === 0 || room > 0) { keep.add(i); room--; } else kept++; }
   const jobs = spec.jobs.filter((_, i) => keep.has(i));
+  // Montfavet (won at the tender): from day 2, MTF_PER_DAY of the day's plain tickets (no RDV, not urgent) are over there
+  const mtfAt = new Set<number>(); if (g.mtf && MQ > 0 && g.day >= 1) { const rm = rng(g.seed * 613 + g.day * 37 + 1); let rl = spec.rdv; const ok = jobs.map((j, i) => { const rdvd = (jid(j) === 'prc' && rl > 0) || (Array.isArray(j) && j.includes('absent')); if (rdvd) rl--; return JOBS[jid(j)].urgent || rdvd ? -1 : i; }).filter((i) => i >= 0);
+    for (let k = 0; k < MTF_PER_DAY(g.day) && ok.length; k++) mtfAt.add(ok.splice(Math.floor(rm() * ok.length), 1)[0]); }
+  const mCenter = mtfAt.size ? GROUPS_BY_Q[MQ][Math.floor(rng(g.seed * 619 + g.day)() * GROUPS_BY_Q[MQ].length)][0] : null;
   if (kept) g.news.push(`Le central garde ${kept} ticket${kept > 1 ? 's' : ''} pour plus tard : la pile est déjà bien remplie.`);
-  for (const j of jobs) {
+  for (const [ji, j] of jobs.entries()) {
     const [job, ...risks] = (Array.isArray(j) ? j : [j]) as [JobId, ...Risk[]];
     const wantsRdv = (job === 'prc' && rdvLeft > 0) || risks.includes('absent');
     const rdv = wantsRdv ? RDV_WINDOWS[w++ % RDV_WINDOWS.length] : null; if (wantsRdv) rdvLeft--;
-    const nr = r() < 0.65 ? centers[r() < 0.4 && !rdv && !JOBS[job].urgent ? 1 : 0] : null; makeTicket(g, job, r, { risks, rdv, near: nr }); // about a quarter of the tickets outside the walls, never the RDV or urgent ones
+    const nr = r() < 0.65 ? centers[r() < 0.4 && !rdv && !JOBS[job].urgent ? 1 : 0] : null; makeTicket(g, job, r, { risks, rdv, near: mtfAt.has(ji) ? mCenter : nr }); // about a quarter of the tickets outside the walls, never the RDV or urgent ones
   }
   if (spec.card === 'orage') { /* the two storm leaks are in the spec */ }
   const plan = { josette: [], momo: [], lulu: [] } as Record<CapyId, string[]>;
@@ -126,8 +133,14 @@ export function toggleGas(g: Game, id: string) { const t = g.tickets[id]; if (!J
 
 // ---------------------------------------------------------------- planning preview
 export interface Slot { id: string; /** node the capy drives from (expert mode shows the exact trip) */ from: number; travel: number; start: number; end: number; endMax: number; late: boolean; early: boolean; overflow: boolean; noGas: boolean; cannot: boolean }
+/** Montfavet tickets a day once the tender is won (from day 2: 2, then 3 in the second week). */
+export const MTF_PER_DAY = (day: number) => (day >= 5 ? 3 : 2);
+/** Montfavet's quartier index (map v3), -1 on older maps. */
+export const MQ = QUARTERS.findIndex((q) => q.t === 'Montfavet');
+/** From the depot (Courtine, far west) to Montfavet (far east): one hour of rocade even at the start of the day. */
+export const DEPOT_MTF = 1;
 export const travelCost = (g: Game, from: number, site: number) => {
-  if (from === DEPOT) return 0; // prise de poste: the drive to the first job is part of the 7h30 start
+  if (from === DEPOT) return MQ > 0 && quarterOf(site) === MQ ? DEPOT_MTF : 0; // prise de poste: the drive to the first job is part of the 7h30 start (not to Montfavet)
   const qa = quarterOfNode(from), qb = quarterOf(site); if (qa !== qb) return qTravel(qa, qb); // between quartiers: 1 h near, 2 h far
   if (qa !== 0) return 0; // inside one quartier outside the walls
   const card = specOf(g, g.day)?.card; const m = dist(from, SITES[site].node);
@@ -136,7 +149,7 @@ export const travelCost = (g: Game, from: number, site: number) => {
 };
 /** Expert mode: the exact rule behind a trip, in words (same branches as travelCost). */
 export const travelWhy = (g: Game, from: number, site: number): string => {
-  if (from === DEPOT) return 'Départ du dépôt : compris dans la prise de poste';
+  if (from === DEPOT) return MQ > 0 && quarterOf(site) === MQ ? 'Dépôt de Courtine → Montfavet : toute la rocade, 1 créneau' : 'Départ du dépôt : compris dans la prise de poste';
   const qa = quarterOfNode(from), qb = quarterOf(site); if (qa !== qb) return `${QUARTERS[qa].t} → ${QUARTERS[qb].t} : ${qTravel(qa, qb)} créneau${qTravel(qa, qb) > 1 ? 'x' : ''}`;
   if (qa !== 0) return `Dans le quartier ${QUARTERS[qa].t} : 0 créneau`;
   const card = specOf(g, g.day)?.card; const m = Math.round(dist(from, SITES[site].node)); const lim = card === 'festival' ? FESTIVAL_TRAVEL_M : TRAVEL_M;

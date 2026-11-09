@@ -251,6 +251,12 @@ export const GLOSSARY: Record<string, string> = {
   Redoux: "Redoux : le retour du doux après le gel. C'est là que les tuyaux fragilisés cassent et que les fuites apparaissent.",
   'Après compteur': "Après compteur : tout ce qui est après le compteur appartient à l'abonné. Une fuite là, c'est son plombier (et sa facture).",
   Hivernage: "Hivernage : pour une maison vide l'hiver, on ferme le robinet avant compteur et on vidange. Sur demande, le service ferme le branchement sous la rue.",
+  DSP: "DSP : délégation de service public. La commune confie son eau à une entreprise pour quelques années, après une mise en concurrence. Montfavet, c'est une DSP.",
+  DCE: "DCE : dossier de consultation des entreprises. Tout ce que la commune demande : le cahier des charges, le règlement, les pièces à remplir.",
+  BPU: "BPU : bordereau des prix unitaires. Le tableau des prix : tant pour un compteur changé, tant pour un mètre de conduite.",
+  'Mémoire technique': "Mémoire technique : la partie de l'offre où l'on explique comment on va travailler, avec quels moyens, et ce qu'on promet de faire pour le réseau.",
+  'Engagement de rendement': "Engagement de rendement : le rendement de réseau promis dans le contrat. S'il n'est pas tenu, il y a des pénalités. La loi vise 85 % (décret de 2012).",
+  Commission: "Commission de DSP : des élus qui ouvrent les offres, les analysent et donnent leur avis. Ici, elle note chaque manche.",
   Introuvable: 'Compteur introuvable : la télérelève ne répond plus et personne ne sait où il est.',
 };
 /** One-line portrait of each capy, shown on its row and in the calls. */

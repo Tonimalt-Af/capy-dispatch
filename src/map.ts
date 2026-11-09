@@ -3,7 +3,7 @@ import M from './data/map.json';
 
 /** A real postal address (OSM addr:housenumber + addr:street), snapped to a street-graph node. */
 export interface Site { node: number; street: string; num: number; x: number; y: number; narrow: boolean }
-export const MAP = M as unknown as { v?: number; quarters?: { t: string; x: number; y: number }[]; qn?: string; qt?: number[]; w: number; h: number; ring: number[]; paths: Record<string, string>; labels: { t: string; x: number; y: number; k: string }[]; bbox: number[]; depot: number; graph: { nodes: number[]; edges: number[] }; names: string[]; sites: number[]; prefet: number; retired: number[] };
+export const MAP = M as unknown as { v?: number; /** map v3: east edge of the v2 map (Montfavet lies beyond), first Montfavet site */ w0?: number; mz?: number; quarters?: { t: string; x: number; y: number }[]; qn?: string; qt?: number[]; w: number; h: number; ring: number[]; paths: Record<string, string>; labels: { t: string; x: number; y: number; k: string }[]; bbox: number[]; depot: number; graph: { nodes: number[]; edges: number[] }; names: string[]; sites: number[]; prefet: number; retired: number[] };
 export const SITES: Site[] = [];
 for (let i = 0; i < MAP.sites.length; i += 4) { const n = MAP.sites[i]; SITES.push({ node: n, street: MAP.names[MAP.sites[i + 1]], num: MAP.sites[i + 2], x: MAP.graph.nodes[n * 2], y: MAP.graph.nodes[n * 2 + 1], narrow: MAP.sites[i + 3] === 1 }); }
 /** Site of the préfet surprise card: 2, place de la Préfecture (Hôtel Forbin de Sainte-Croix); never drawn at random. */

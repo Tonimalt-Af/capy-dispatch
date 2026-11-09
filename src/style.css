@@ -644,3 +644,29 @@ button.stickers{border:0;font:inherit;color:inherit;text-align:left;cursor:point
 .seasons .sea small{font-weight:500;font-size:12px;line-height:1.25;opacity:.8}
 .seasons .sea b small{display:inline-block;margin-left:4px;padding:0 6px;border-radius:8px;background:var(--green,#3FAE6A);color:#fff;font-size:11px;opacity:1}
 .seasons .sea.now{outline:2px solid var(--green,#3FAE6A)}
+/* appel d'offres de Montfavet */
+.ao-ban{display:flex;gap:8px;align-items:center;text-align:left;margin:8px 0;padding:8px 12px;border:2px solid #3E6A9E;border-radius:14px;background:#EAF1FA;color:#24456E;font:inherit;font-size:13px;line-height:1.3;cursor:pointer;animation:aoPulse 2.4s ease-in-out infinite}
+.ao-ban .ic{flex:none;width:24px;height:24px}
+@keyframes aoPulse{50%{box-shadow:0 0 0 5px rgba(62,106,158,.18)}}
+.calm .ao-ban{animation:none}
+.card.ao-card{max-width:720px}
+.ao .ao-duo{display:flex;gap:10px;align-items:flex-start}.ao .ao-chef{flex:none;width:56px;height:56px}.ao .ao-chef svg{width:56px;height:56px}
+.ao-rum{display:flex;gap:6px;align-items:flex-start;background:#FFF4DA;border-radius:10px;padding:6px 10px;font-size:13px}.ao-rum .ic{flex:none;margin-top:2px}
+.glb{font:inherit;font-weight:700;color:#24456E;background:#EAF1FA;border:0;border-bottom:2px dotted #3E6A9E;border-radius:4px;padding:0 4px;cursor:pointer}
+.glb[aria-expanded="true"]{background:#3E6A9E;color:#fff}
+.ao-opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.ao-opt{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:3px;white-space:normal;min-height:84px;padding:8px 10px}
+.ao-opt small{font-weight:500;font-size:12px;line-height:1.25;opacity:.85}
+.ao-opt .cost{font-style:normal;font-size:11px;font-weight:700;color:#3E6A9E;margin-top:auto}.ao-opt .cost.bad{color:#C2410C}
+.ao-opt.no{opacity:.45}
+.marge{display:inline-flex;align-items:center;gap:4px;font-weight:700;font-size:13px;color:#24456E}.marge i{width:14px;height:14px;border-radius:50%;border:2px solid #3E6A9E;background:#fff}.marge i.on{background:#3E6A9E}
+.ao-rs{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px}
+.ao-r{display:grid;grid-template-columns:150px 1fr auto;gap:8px;align-items:center;padding:6px 10px;border-radius:10px;background:#F3F4F6;animation:aoIn .35s ease-out}
+.ao-r.win{background:#E3F6E9}.ao-r.lose{background:#FDE8E4}.ao-r small{grid-column:1/-1;font-size:12px;color:#9A3412}
+.ao-r .ao-w{font-weight:800}.ao-r.win .ao-w{color:#1E7A45}.ao-r.lose .ao-w{color:#B42318}.ao-r i{font-style:normal;opacity:.6;font-size:12px}
+.ao-big{font-size:20px;font-weight:800;margin:4px 0}.ao-big.win{color:#1E7A45}.ao-big.lose{color:#24456E}
+@keyframes aoIn{from{opacity:0;transform:translateY(6px)}}
+.chip.qx.mtf{background:#EAF1FA;color:#24456E}
+@media (max-height:430px){.ao .ao-chef,.ao .ao-chef svg{width:44px;height:44px}.ao-opt{min-height:70px;padding:6px 8px}.card.ao-card h2{font-size:20px}.ao-rum{font-size:12px;padding:4px 8px}}
+.ao .gloss[hidden]{display:none}
+.glb{position:relative}.glb::after{content:'';position:absolute;left:-4px;right:-4px;top:-12px;bottom:-12px}

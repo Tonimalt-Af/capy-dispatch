@@ -12,7 +12,9 @@ const ringBox = () => { const r = MAP.ring; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y
 const RB = ringBox(); const inRing = (x: number, y: number) => x > RB.x0 && x < RB.x1 && y > RB.y0 && y < RB.y1; const [DX, DY] = nodeXY(DEPOT);
 // two zoom levels: HOME = the walls (intra-muros detail), WIDE = the whole extra-muros map down to the depot at Courtine
 const HOME = { x: RB.x0 - 50, y: RB.y0 - 50, w: RB.x1 - RB.x0 + 100, h: RB.y1 - RB.y0 + 110 };
-const WIDE = { x: -60, y: -60, w: MAP.w + 120, h: MAP.h + 120 };
+const W0 = MAP.w0 ?? MAP.w; // map v3: Montfavet lies east of W0; the wide view only goes there once the tender is in play
+const WIDE_V2 = { x: -60, y: -60, w: W0 + 120, h: MAP.h + 120 }, WIDE_ALL = { x: -60, y: -60, w: MAP.w + 1500, h: MAP.h + 120 } /* room on the right: the zoom buttons must not hide Montfavet's pins */; let WIDE = WIDE_V2;
+export type Zone = 'none' | 'rival' | 'ours';
 const escT = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const iconIn = (k: string, s: number) => (ICONS[k] ?? '').replace('<svg ', `<svg x="${-s / 2}" y="${-s / 2}" width="${s}" height="${s}" `);
 const ringPath = () => { const r = MAP.ring; let d = `M${r[0]} ${r[1]}`; for (let i = 2; i < r.length; i += 2) d += `L${r[i]} ${r[i + 1]}`; return d + 'Z'; };
@@ -26,6 +28,7 @@ export class MapView {
     this.el = document.createElement('div'); this.el.className = 'map';
     this.el.innerHTML = `<svg xmlns="${NS}" class="map-svg" role="img" aria-label="Carte d'Avignon, intra-muros et extra-muros">
       <defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#BFE7F7"/><path d="M0 0 V6" stroke="#A6DBF0" stroke-width="3"/></pattern>
+        <pattern id="gdf" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><rect width="60" height="60" fill="#DDE7F2" opacity=".72"/><path d="M0 0 V60" stroke="#9FB8D6" stroke-width="16" opacity=".6"/></pattern>
         <pattern id="waves" width="44" height="26" patternUnits="userSpaceOnUse"><path d="M4 8 q5 -5 10 0 t10 0 M26 21 q5 -5 10 0 t10 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" opacity=".75"/></pattern></defs>
       <rect x="-400" y="-400" width="${MAP.w + 800}" height="${MAP.h + 800}" fill="#E4F0D6"/>
       <path d="${MAP.paths.water}" fill="#8ED3EE" stroke="#fff" stroke-width="10" stroke-linejoin="round" paint-order="stroke"/>
@@ -53,7 +56,7 @@ export class MapView {
       <g class="towers"></g>
       <path d="${MAP.paths.palais}" fill="#F6C76E" stroke="#fff" stroke-width="7" stroke-linejoin="round" paint-order="stroke"/>
       <path d="${MAP.paths.pont}" fill="#E8C793" stroke="#fff" stroke-width="7" stroke-linejoin="round" paint-order="stroke"/>
-      <g class="dress"></g><g class="routes"></g><g class="labels"></g></svg>
+      <g class="zone"></g><g class="dress"></g><g class="routes"></g><g class="labels"></g></svg>
       <svg xmlns="${NS}" class="map-top" aria-hidden="false"><g class="pins"></g><g class="capys"></g></svg>
       <div class="map-ui"><button class="mbtn" data-z="in" aria-label="Zoomer">${glyph('plus')}</button><button class="mbtn" data-z="out" aria-label="Dézoomer">${glyph('minus')}</button><button class="mbtn" data-z="home" aria-label="Recentrer sur l’intra-muros">${glyph('target')}</button><button class="mbtn wide" data-z="wide" aria-label="Vue large : toute la ville jusqu’au dépôt"><span>Vue large</span></button></div>
       <a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"><span class="osm-l">© les contributeurs d'OpenStreetMap</span><span class="osm-s">© OpenStreetMap</span></a>`;
@@ -76,7 +79,7 @@ export class MapView {
   private setVB(v: VB, live = false) { const minW = 260, maxW = WIDE.w * 1.1; const s = Math.min(maxW, Math.max(minW, v.w)) / v.w; const cx = v.x + v.w / 2, cy = v.y + v.h / 2; const w = v.w * s, h = v.h * s;
     this.vb = { x: Math.min(MAP.w + 200 - w / 2, Math.max(-200 - w / 2, cx - w / 2)), y: Math.min(MAP.h + 200 - h / 2, Math.max(-200 - h / 2, cy - h / 2)), w, h }; if (live) this.live(); else this.applyVB(); }
   /** Show the pending viewBox as a transform of the committed one (no SVG re-render). */
-  private live() { clearTimeout(this.idle); this.idle = window.setTimeout(() => this.applyVB(), 140); // finger paused: commit
+  private live() { clearTimeout(this.idle); const pause = () => { if (this.raf) this.idle = window.setTimeout(pause, 140); else this.applyVB(); }; this.idle = window.setTimeout(pause, 140); // finger paused: commit (after the live frame was drawn: a slow frame is not a pause)
     if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; const c = this.cv, p = this.vb, kc = this.k(c), kp = this.k(p); const a = kc / kp;
       const oc = [(this.W - c.w / kc) / 2, (this.H - c.h / kc) / 2], op = [(this.W - p.w / kp) / 2, (this.H - p.h / kp) / 2];
       const bx = (c.x - p.x) / kp + op[0] - a * oc[0], by = (c.y - p.y) / kp + op[1] - a * oc[1];
@@ -123,7 +126,7 @@ export class MapView {
     // declutter: landmarks first, then any label overlapping one already placed is skipped
     const placed: [number, number, number, number][] = []; const lm0 = (k: string) => k === 'palais' || k === 'pont';
     const far = this.vb.w > HOME.w * 1.25; this.svg.classList.toggle('far', far);
-    const shown = MAP.labels.filter((l) => l.k !== 'gare' && (l.k === 'quartier' ? far || !inRing(l.x, l.y) : true)).map((l) => (l.k === 'pont' ? { ...l, y: l.y + 40 * k } : l.k === 'prefecture' ? { ...l, y: l.y + 15 * k } : l)).sort((a, b) => Number(lm0(b.k)) - Number(lm0(a.k))).filter((l) => { const w = l.t.length * 5.2 * k, h = 12 * k; const box: [number, number, number, number] = [l.x - w / 2, l.y - h, l.x + w / 2, l.y + 3 * k];
+    const shown = MAP.labels.filter((l) => l.k !== 'gare' && !(l.t === 'Montfavet' && this.zone !== 'ours') && (l.k === 'quartier' ? far || !inRing(l.x, l.y) : true)).map((l) => (l.k === 'pont' ? { ...l, y: l.y + 40 * k } : l.k === 'prefecture' ? { ...l, y: l.y + 15 * k } : l)).sort((a, b) => Number(lm0(b.k)) - Number(lm0(a.k))).filter((l) => { const w = l.t.length * 5.2 * k, h = 12 * k; const box: [number, number, number, number] = [l.x - w / 2, l.y - h, l.x + w / 2, l.y + 3 * k];
       if (placed.some((p) => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1])) return false; placed.push(lm0(l.k) ? [box[0], box[1] - 24 * k, box[2], box[3]] : box); return true; });
     this.labels.innerHTML = shown.map((l) => { const lm = l.k === 'palais' ? PALAIS_STICKER : l.k === 'pont' ? PONT_STICKER : '';
       // discreet: small icon + small light label; the mini-map (CSS) keeps only the icons
@@ -162,6 +165,13 @@ export class MapView {
   private dress = '';
   /** Special-day dressing (section 14): bunting and a crowd intra-muros for the Festival, a crowd and stalls at the Halles on market day; weather tints are CSS classes on the map. */
   /** Season tint of the whole fortnight (under the day's weather). */
+  zone: Zone = 'none';
+  /** Montfavet (map v3): hidden before the tender, hatched « Générale des Flots » while the rival holds it, ours once won. */
+  setZone(z: Zone) { if (z === this.zone) return; this.zone = z; WIDE = z === 'none' || W0 >= MAP.w ? WIDE_V2 : WIDE_ALL; this.el.classList.toggle('z-rival', z === 'rival');
+    const g = this.svg.querySelector('.zone')!; const x = W0 + 40, w = MAP.w - x, cx = x + w / 2, cy = MAP.h / 2;
+    g.innerHTML = z !== 'rival' ? '' : `<rect x="${x}" y="-400" width="${w + 400}" height="${MAP.h + 800}" fill="url(#gdf)"/><path d="M${x} -400 V${MAP.h + 400}" stroke="#3E6A9E" stroke-width="10" stroke-dasharray="30 18"/>
+      <g class="gdf-sign" transform="translate(${cx} ${cy}) scale(2.2)"><rect x="-430" y="-120" width="860" height="230" rx="40" fill="#fff" stroke="#3E6A9E" stroke-width="12"/><text y="-20" text-anchor="middle" font-size="96" font-weight="800" fill="#24456E">Montfavet</text><text y="70" text-anchor="middle" font-size="60" fill="#3E6A9E">chez la Générale des Flots</text></g>`;
+    this.drawLabels(); }
   setSeason(s: string | undefined) { for (const x of ['printemps', 'automne', 'hiver']) this.el.classList.toggle(`s-${x}`, s === x); }
   setDress(card: string) { if (card === this.dress) return; this.dress = card; const g = this.svg.querySelector('.dress')!; const cols = ['#E5507A', '#F5B82E', '#2BA6A0', '#3B7BD9', '#7BB82E', '#F08A3E'];
     this.el.classList.remove('d-festival', 'd-hot', 'd-storm', 'd-wind', 'd-rain', 'd-marche', 'd-frost', 'd-thaw');

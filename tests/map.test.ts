@@ -24,6 +24,8 @@ it('ticket sites are real OSM addresses (number + street pairs that exist in the
   const raw = JSON.parse(readFileSync('data/osm-addr.json', 'utf8')) as { elements: { tags: Record<string, string> }[] };
   const ext = JSON.parse(readFileSync('data/osm-ext.json', 'utf8')) as { elements: { tags?: Record<string, string> }[] };
   raw.elements.push(...ext.elements.filter((e) => e.tags) as { tags: Record<string, string> }[]);
+  const mtf = JSON.parse(readFileSync('data/osm-montfavet.json', 'utf8')) as { elements: { tags?: Record<string, string> }[] };
+  raw.elements.push(...mtf.elements.filter((e) => e.tags) as { tags: Record<string, string> }[]);
   const real = new Set(raw.elements.filter((e) => e.tags['addr:housenumber'] && e.tags['addr:street']).map((e) => `${e.tags['addr:housenumber'].trim()} ${e.tags['addr:street'].trim()}`));
   const pool = SITES.filter((_, i) => i !== PREFET_SITE && !RETIRED_SITES.has(i));
   expect(PREFET_SITE).toBe(1506); // frozen layout: saves store site indices; the v1 slots keep their address, extra-muros ones come after
